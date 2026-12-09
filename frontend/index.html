@@ -80,7 +80,7 @@
   <div id="output">Ready. Snap a photo on glasses, attach it above, and write your question.</div>
 
   <script>
-    const WORKER_URL = "";
+    const WORKER_URL = "https://glasses-ai-worker.glassesaiworkeralikhan.workers.dev";
     let compressedBase64 = null;
 
     document.getElementById("photoInput").addEventListener("change", (e) => {
@@ -136,8 +136,13 @@
             mimeType: "image/jpeg",
           }),
         });
-        const data = await res.json();
-        output.textContent = data.reply || "No response.";
+        const raw = await res.text();
+        try {
+          const data = JSON.parse(raw);
+          output.textContent = data.reply || "No response.";
+        } catch {
+          output.textContent = `HTTP ${res.status}: ${raw.slice(0, 200) || "Empty body"}`;
+        }
       } catch (err) {
         output.textContent = "Network error: " + err.message;
       }
