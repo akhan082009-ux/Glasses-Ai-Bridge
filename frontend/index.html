@@ -18,7 +18,17 @@
       gap: 12px;
       overflow: hidden;
     }
-    label.file-btn, button {
+    .status-bar {
+      background: #001a0a;
+      color: #00FF66;
+      border: 2px solid #00FF66;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 20px;
+      font-weight: 700;
+      text-align: center;
+    }
+    button {
       background: #001a0a;
       color: #00FF66;
       border: 2px solid #00FF66;
@@ -27,10 +37,7 @@
       font-size: 21px;
       font-weight: 700;
       cursor: pointer;
-      text-align: center;
-      display: block;
     }
-    input[type="file"] { display: none; }
     textarea {
       width: 100%;
       height: 115px;
@@ -61,8 +68,7 @@
   </style>
 </head>
 <body>
-  <label class="file-btn" for="photoInput" id="photoLabel">+ Attach Camera Photo</label>
-  <input type="file" id="photoInput" accept="image/*" />
+  <div class="status-bar" id="photoStatus">No Photo Synced (Send from iPhone /upload)</div>
 
   <textarea
     id="prompt"
@@ -77,50 +83,33 @@
     <button id="clearBtn">Clear</button>
   </div>
 
-  <div id="output">Ready. Snap a photo on glasses, attach it above, and write your question.</div>
+  <div id="output">Ready. Send a photo from your iPhone /upload page, then write your question here.</div>
 
   <script>
     const WORKER_URL = "https://glasses-ai-worker.glassesaiworkeralikhan.workers.dev";
-    let compressedBase64 = null;
+    let syncedTs = 0;
 
-    document.getElementById("photoInput").addEventListener("change", (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      document.getElementById("photoLabel").textContent = "Loading photo...";
-
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          const maxDim = 1024;
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-          compressedBase64 = canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
-          document.getElementById("photoLabel").textContent = "Photo Attached ✓";
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
-    });
+    // Poll every 2 seconds for a new photo uploaded from iPhone
+    setInterval(async () => {
+      try {
+        const res = await fetch(`${WORKER_URL}/latest-photo`);
+        const data = await res.json();
+        if (data.hasPhoto && data.ts !== syncedTs) {
+          syncedTs = data.ts;
+          document.getElementById("photoStatus").textContent = "Photo Ready from iPhone ✓";
+        } else if (!data.hasPhoto && syncedTs !== 0) {
+          syncedTs = 0;
+          document.getElementById("photoStatus").textContent = "No Photo Synced (Send from iPhone /upload)";
+        }
+      } catch {}
+    }, 2000);
 
     document.getElementById("askBtn").addEventListener("click", async () => {
       const prompt = document.getElementById("prompt").value.trim();
       const output = document.getElementById("output");
 
-      if (!prompt && !compressedBase64) {
-        output.textContent = "Attach a photo or write a question first.";
+      if (!prompt && !syncedTs) {
+        output.textContent = "Send a photo from your iPhone or write a question first.";
         return;
       }
 
@@ -130,30 +119,21 @@
         const res = await fetch(WORKER_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            prompt,
-            imageBase64: compressedBase64,
-            mimeType: "image/jpeg",
-          }),
+          body: JSON.stringify({ prompt }),
         });
-        const raw = await res.text();
-        try {
-          const data = JSON.parse(raw);
-          output.textContent = data.reply || "No response.";
-        } catch {
-          output.textContent = `HTTP ${res.status}: ${raw.slice(0, 200) || "Empty body"}`;
-        }
+        const data = await res.json();
+        output.textContent = data.reply || "No response.";
       } catch (err) {
         output.textContent = "Network error: " + err.message;
       }
     });
 
-    document.getElementById("clearBtn").addEventListener("click", () => {
-      compressedBase64 = null;
-      document.getElementById("photoInput").value = "";
-      document.getElementById("photoLabel").textContent = "+ Attach Camera Photo";
+    document.getElementById("clearBtn").addEventListener("click", async () => {
+      syncedTs = 0;
+      document.getElementById("photoStatus").textContent = "No Photo Synced (Send from iPhone /upload)";
       document.getElementById("prompt").value = "";
       document.getElementById("output").textContent = "Cleared.";
+      fetch(`${WORKER_URL}/clear-photo`, { method: "POST" }).catch(() => {});
     });
   </script>
 </body>
