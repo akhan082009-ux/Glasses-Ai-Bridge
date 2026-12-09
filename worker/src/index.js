@@ -1,5 +1,11 @@
 let latestImage = null;
 
+const MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash",
+];
+
 export default {
   async fetch(request, env) {
     const corsHeaders = {
@@ -14,14 +20,12 @@ export default {
 
     const url = new URL(request.url);
 
-    // Endpoint 1: iPhone uploads the latest glasses photo here
     if (url.pathname === "/upload-photo" && request.method === "POST") {
       const { imageBase64, mimeType = "image/jpeg" } = await request.json();
       latestImage = { imageBase64, mimeType, ts: Date.now() };
       return Response.json({ ok: true, ts: latestImage.ts }, { headers: corsHeaders });
     }
 
-    // Endpoint 2: Glasses HUD checks if a new photo arrived from iPhone
     if (url.pathname === "/latest-photo" && request.method === "GET") {
       return Response.json(
         { hasPhoto: !!latestImage, ts: latestImage?.ts || 0 },
@@ -29,13 +33,11 @@ export default {
       );
     }
 
-    // Endpoint 3: Clear stored photo
     if (url.pathname === "/clear-photo" && request.method === "POST") {
       latestImage = null;
       return Response.json({ ok: true }, { headers: corsHeaders });
     }
 
-    // Endpoint 4: Ask Gemini (uses local photo if sent, otherwise uses synced iPhone photo)
     if (request.method === "POST") {
       try {
         const { prompt, imageBase64, mimeType = "image/jpeg" } = await request.json();
@@ -59,22 +61,32 @@ export default {
           });
         }
 
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${env.GEMINI_API_KEY}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ contents: [{ parts }] }),
+        let lastError = "No response from Gemini.";
+
+        for (const model of MODELS) {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ contents: [{ parts }] }),
+            }
+          );
+
+          const data = await res.json();
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) {
+            return Response.json({ reply: text }, { headers: corsHeaders });
           }
-        );
 
-        const data = await res.json();
-        const reply =
-          data.candidates?.[0]?.content?.parts?.[0]?.text ||
-          data.error?.message ||
-          "No response from Gemini.";
+          lastError = data.error?.message || `HTTP ${res.status}`;
+          // Only fall back on temporary overload / rate limit / unavailable model
+          if (![429, 500, 503, 404].includes(res.status)) {
+            break;
+          }
+        }
 
-        return Response.json({ reply }, { headers: corsHeaders });
+        return Response.json({ reply: lastError }, { headers: corsHeaders });
       } catch (err) {
         return Response.json({ reply: "Worker error: " + err.message }, { headers: corsHeaders });
       }
