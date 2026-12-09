@@ -25,11 +25,22 @@
       font-size: 16px;
       margin-bottom: 10px;
     }
-    textarea { height: 140px; resize: vertical; }
-    button {
+    textarea { height: 150px; resize: vertical; }
+    .btn-row { display: flex; gap: 10px; margin-bottom: 10px; }
+    .btn-row button { margin-bottom: 0; }
+    #saveBtn {
       background: #00FF66;
       color: #000;
       font-weight: 800;
+      cursor: pointer;
+    }
+    #cancelEditBtn {
+      display: none;
+      flex: 0 0 130px;
+      background: #1a1a1a;
+      color: #ccc;
+      border-color: #666;
+      font-weight: 700;
       cursor: pointer;
     }
     .card {
@@ -39,16 +50,27 @@
       margin-top: 12px;
       background: #050505;
     }
+    .card.editing { border-color: #00FF66; box-shadow: 0 0 8px rgba(0, 255, 102, 0.25); }
     .card h3 { color: #00FF66; margin: 0 0 6px; }
     .card p { color: #E6FFE6; white-space: pre-wrap; margin: 0 0 10px; line-height: 1.4; }
-    .del-btn {
+    .card-actions { display: flex; gap: 8px; }
+    .edit-btn, .del-btn {
       width: auto;
+      padding: 6px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0;
+      cursor: pointer;
+    }
+    .edit-btn {
+      background: #00220e;
+      color: #00FF66;
+      border-color: #00FF66;
+    }
+    .del-btn {
       background: #220000;
       color: #ff6666;
       border-color: #ff6666;
-      padding: 6px 12px;
-      font-size: 14px;
-      margin: 0;
     }
     #status { color: #00FF66; font-weight: 700; margin-bottom: 10px; }
   </style>
@@ -59,29 +81,60 @@
 
   <input id="titleInput" placeholder="Topic / Subject (e.g., Econ - Supply & Demand)" />
   <textarea id="bodyInput" placeholder="Paste or type your notes here..."></textarea>
-  <button id="saveBtn">+ Save Note to Glasses</button>
+
+  <div class="btn-row">
+    <button id="saveBtn">+ Save Note to Glasses</button>
+    <button id="cancelEditBtn">Cancel Edit</button>
+  </div>
 
   <div id="notesList"></div>
 
   <script>
     const WORKER_URL = "https://glasses-ai-worker.glassesaiworkeralikhan.workers.dev";
     let notes = [];
+    let editingIdx = null;
+
+    const titleInput = document.getElementById("titleInput");
+    const bodyInput = document.getElementById("bodyInput");
+    const saveBtn = document.getElementById("saveBtn");
+    const cancelEditBtn = document.getElementById("cancelEditBtn");
+    const statusEl = document.getElementById("status");
 
     async function loadNotes() {
       const res = await fetch(`${WORKER_URL}/notes-data`);
       notes = await res.json();
-      document.getElementById("status").textContent = `${notes.length} note(s) synced to your glasses.`;
+      statusEl.textContent = `${notes.length} note(s) synced to your glasses.`;
       render();
     }
 
     async function syncNotes() {
-      document.getElementById("status").textContent = "Saving...";
+      statusEl.textContent = "Saving...";
       await fetch(`${WORKER_URL}/notes-data`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(notes),
       });
-      document.getElementById("status").textContent = "Saved ✓ — Live on your glasses now.";
+      statusEl.textContent = "Saved ✓ — Live on your glasses now.";
+      render();
+    }
+
+    function resetEditor() {
+      editingIdx = null;
+      titleInput.value = "";
+      bodyInput.value = "";
+      saveBtn.textContent = "+ Save Note to Glasses";
+      cancelEditBtn.style.display = "none";
+      render();
+    }
+
+    function startEditing(idx) {
+      editingIdx = idx;
+      titleInput.value = notes[idx].title;
+      bodyInput.value = notes[idx].body;
+      saveBtn.textContent = "Update Note ✓";
+      cancelEditBtn.style.display = "block";
+      statusEl.textContent = `Editing "${notes[idx].title}"...`;
+      window.scrollTo({ top: 0, behavior: "smooth" });
       render();
     }
 
@@ -90,25 +143,60 @@
       list.innerHTML = "";
       notes.forEach((n, idx) => {
         const div = document.createElement("div");
-        div.className = "card";
-        div.innerHTML = `<h3>${n.title}</h3><p>${n.body}</p>`;
-        const del = document.createElement("button");
-        del.className = "del-btn";
-        del.textContent = "Delete";
-        del.onclick = () => { notes.splice(idx, 1); syncNotes(); };
-        div.appendChild(del);
+        div.className = "card" + (editingIdx === idx ? " editing" : "");
+
+        const h3 = document.createElement("h3");
+        h3.textContent = n.title;
+
+        const p = document.createElement("p");
+        p.textContent = n.body;
+
+        const actions = document.createElement("div");
+        actions.className = "card-actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.className = "edit-btn";
+        editBtn.textContent = "Edit";
+        editBtn.onclick = () => startEditing(idx);
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "del-btn";
+        delBtn.textContent = "Delete";
+        delBtn.onclick = () => {
+          if (editingIdx === idx) resetEditor();
+          else if (editingIdx !== null && idx < editingIdx) editingIdx--;
+          notes.splice(idx, 1);
+          syncNotes();
+        };
+
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+        div.appendChild(h3);
+        div.appendChild(p);
+        div.appendChild(actions);
         list.appendChild(div);
       });
     }
 
-    document.getElementById("saveBtn").onclick = () => {
-      const title = document.getElementById("titleInput").value.trim();
-      const body = document.getElementById("bodyInput").value.trim();
+    saveBtn.onclick = () => {
+      const title = titleInput.value.trim();
+      const body = bodyInput.value.trim();
       if (!title || !body) return;
-      notes.unshift({ title, body });
-      document.getElementById("titleInput").value = "";
-      document.getElementById("bodyInput").value = "";
+
+      if (editingIdx !== null) {
+        notes[editingIdx] = { title, body };
+        resetEditor();
+      } else {
+        notes.unshift({ title, body });
+        titleInput.value = "";
+        bodyInput.value = "";
+      }
       syncNotes();
+    };
+
+    cancelEditBtn.onclick = () => {
+      resetEditor();
+      statusEl.textContent = `${notes.length} note(s) synced to your glasses.`;
     };
 
     loadNotes();
