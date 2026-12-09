@@ -1,3 +1,7 @@
 name = "glasses-ai-worker"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "NOTES_KV"
+id = "b72d98ccc94f4da681c80792eca68c04"

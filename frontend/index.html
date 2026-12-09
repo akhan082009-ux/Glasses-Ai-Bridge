@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HUD AI</title>
+  <title>HUD AI + Notes</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -12,109 +12,169 @@
       background: #000000;
       color: #00FF66;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      padding: 18px;
+      padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       overflow: hidden;
     }
-    .status-bar {
+    .tabs { display: flex; gap: 10px; }
+    .tab-btn {
+      flex: 1;
       background: #001a0a;
       color: #00FF66;
       border: 2px solid #00FF66;
       border-radius: 10px;
-      padding: 12px 16px;
-      font-size: 20px;
-      font-weight: 700;
-      text-align: center;
-    }
-    button {
-      background: #001a0a;
-      color: #00FF66;
-      border: 2px solid #00FF66;
-      border-radius: 10px;
-      padding: 12px 16px;
+      padding: 10px;
       font-size: 21px;
-      font-weight: 700;
+      font-weight: 800;
       cursor: pointer;
     }
-    textarea {
+    .tab-btn.active { background: #00FF66; color: #000000; }
+    .view { display: none; flex: 1; flex-direction: column; gap: 10px; overflow: hidden; }
+    .view.active { display: flex; }
+
+    textarea, input {
       width: 100%;
-      height: 115px;
       background: #000000;
       color: #FFFFFF;
       border: 2px solid #00FF66;
       border-radius: 10px;
       padding: 12px;
-      font-size: 24px;
-      line-height: 1.3;
+      font-size: 23px;
       resize: none;
     }
-    textarea:focus { outline: none; border-color: #FFFFFF; }
+    textarea { height: 125px; line-height: 1.3; }
+    textarea:focus, input:focus { outline: none; border-color: #FFFFFF; }
+
     .action-row { display: flex; gap: 10px; }
-    #askBtn { flex: 2; background: #00FF66; color: #000000; }
-    #clearBtn { flex: 1; }
-    #output {
+    button.primary {
+      flex: 2;
+      background: #00FF66;
+      color: #000000;
+      border: 2px solid #00FF66;
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 22px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    button.secondary {
+      flex: 1;
+      background: #001a0a;
+      color: #00FF66;
+      border: 2px solid #00FF66;
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 21px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #output, #noteReader {
       flex: 1;
       border: 1px solid #004d1f;
       border-radius: 10px;
       padding: 14px;
-      font-size: 23px;
-      line-height: 1.38;
+      font-size: 24px;
+      line-height: 1.4;
       color: #E6FFE6;
       overflow-y: auto;
       white-space: pre-wrap;
     }
+    #notesList {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .note-item {
+      background: #001a0a;
+      border: 2px solid #00FF66;
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 22px;
+      font-weight: 700;
+      color: #00FF66;
+      text-align: left;
+      cursor: pointer;
+    }
+    #noteDetail { display: none; flex: 1; flex-direction: column; gap: 10px; overflow: hidden; }
+    #noteTitleHeader { font-size: 22px; font-weight: 800; color: #00FF66; }
   </style>
 </head>
 <body>
-  <div class="status-bar" id="photoStatus">No Photo Synced (Send from iPhone /upload)</div>
-
-  <textarea
-    id="prompt"
-    placeholder="Write with Neural Band..."
-    autocorrect="off"
-    autocapitalize="off"
-    spellcheck="false"
-  ></textarea>
-
-  <div class="action-row">
-    <button id="askBtn">Ask</button>
-    <button id="clearBtn">Clear</button>
+  <div class="tabs">
+    <button class="tab-btn active" id="tabAi">AI Ask</button>
+    <button class="tab-btn" id="tabNotes">My Notes</button>
   </div>
 
-  <div id="output">Ready. Send a photo from your iPhone /upload page, then write your question here.</div>
+  <!-- VIEW 1: AI ASK -->
+  <div class="view active" id="viewAi">
+    <textarea
+      id="prompt"
+      placeholder="Write with Neural Band..."
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
+    ></textarea>
+    <div class="action-row">
+      <button class="primary" id="askBtn">Ask</button>
+      <button class="secondary" id="clearBtn">Clear</button>
+    </div>
+    <div id="output">Ready. Write a question above or switch to My Notes.</div>
+  </div>
+
+  <!-- VIEW 2: NOTES -->
+  <div class="view" id="viewNotes">
+    <div id="notesBrowse" style="display:flex; flex-direction:column; gap:10px; flex:1; overflow:hidden;">
+      <div class="action-row">
+        <input id="searchBox" placeholder="Filter notes (optional)..." autocorrect="off" spellcheck="false" />
+        <button class="secondary" id="refreshNotesBtn" style="flex:0 0 110px;">Sync</button>
+      </div>
+      <div id="notesList">Loading notes...</div>
+    </div>
+
+    <div id="noteDetail">
+      <div class="action-row" style="align-items:center;">
+        <button class="secondary" id="backBtn" style="flex:0 0 110px;">← Back</button>
+        <div id="noteTitleHeader"></div>
+      </div>
+      <div id="noteReader"></div>
+    </div>
+  </div>
 
   <script>
     const WORKER_URL = "https://glasses-ai-worker.glassesaiworkeralikhan.workers.dev";
-    let syncedTs = 0;
+    let allNotes = [];
 
-    // Poll every 2 seconds for a new photo uploaded from iPhone
-    setInterval(async () => {
-      try {
-        const res = await fetch(`${WORKER_URL}/latest-photo`);
-        const data = await res.json();
-        if (data.hasPhoto && data.ts !== syncedTs) {
-          syncedTs = data.ts;
-          document.getElementById("photoStatus").textContent = "Photo Ready from iPhone ✓";
-        } else if (!data.hasPhoto && syncedTs !== 0) {
-          syncedTs = 0;
-          document.getElementById("photoStatus").textContent = "No Photo Synced (Send from iPhone /upload)";
-        }
-      } catch {}
-    }, 2000);
+    // Tab switching
+    const tabAi = document.getElementById("tabAi");
+    const tabNotes = document.getElementById("tabNotes");
+    const viewAi = document.getElementById("viewAi");
+    const viewNotes = document.getElementById("viewNotes");
 
-    document.getElementById("askBtn").addEventListener("click", async () => {
+    tabAi.onclick = () => {
+      tabAi.classList.add("active");
+      tabNotes.classList.remove("active");
+      viewAi.classList.add("active");
+      viewNotes.classList.remove("active");
+    };
+
+    tabNotes.onclick = () => {
+      tabNotes.classList.add("active");
+      tabAi.classList.remove("active");
+      viewNotes.classList.add("active");
+      viewAi.classList.remove("active");
+      fetchNotes();
+    };
+
+    // AI Ask logic
+    document.getElementById("askBtn").onclick = async () => {
       const prompt = document.getElementById("prompt").value.trim();
       const output = document.getElementById("output");
-
-      if (!prompt && !syncedTs) {
-        output.textContent = "Send a photo from your iPhone or write a question first.";
-        return;
-      }
-
+      if (!prompt) return;
       output.textContent = "Thinking...";
-
       try {
         const res = await fetch(WORKER_URL, {
           method: "POST",
@@ -126,15 +186,62 @@
       } catch (err) {
         output.textContent = "Network error: " + err.message;
       }
-    });
+    };
 
-    document.getElementById("clearBtn").addEventListener("click", async () => {
-      syncedTs = 0;
-      document.getElementById("photoStatus").textContent = "No Photo Synced (Send from iPhone /upload)";
+    document.getElementById("clearBtn").onclick = () => {
       document.getElementById("prompt").value = "";
       document.getElementById("output").textContent = "Cleared.";
-      fetch(`${WORKER_URL}/clear-photo`, { method: "POST" }).catch(() => {});
-    });
+    };
+
+    // Notes logic
+    async function fetchNotes() {
+      const list = document.getElementById("notesList");
+      list.textContent = "Syncing...";
+      try {
+        const res = await fetch(`${WORKER_URL}/notes-data`);
+        allNotes = await res.json();
+        renderNotes(allNotes);
+      } catch {
+        list.textContent = "Failed to load notes.";
+      }
+    }
+
+    function renderNotes(items) {
+      const list = document.getElementById("notesList");
+      list.innerHTML = "";
+      if (!items.length) {
+        list.textContent = "No notes saved yet. Add them from your phone/Mac at /notes.";
+        return;
+      }
+      items.forEach((n) => {
+        const btn = document.createElement("button");
+        btn.className = "note-item";
+        btn.textContent = n.title;
+        btn.onclick = () => {
+          document.getElementById("notesBrowse").style.display = "none";
+          document.getElementById("noteDetail").style.display = "flex";
+          document.getElementById("noteTitleHeader").textContent = n.title;
+          document.getElementById("noteReader").textContent = n.body;
+        };
+        list.appendChild(btn);
+      });
+    }
+
+    document.getElementById("searchBox").oninput = (e) => {
+      const q = e.target.value.toLowerCase();
+      renderNotes(
+        allNotes.filter(
+          (n) => n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q)
+        )
+      );
+    };
+
+    document.getElementById("backBtn").onclick = () => {
+      document.getElementById("noteDetail").style.display = "none";
+      document.getElementById("notesBrowse").style.display = "flex";
+    };
+
+    document.getElementById("refreshNotesBtn").onclick = fetchNotes;
   </script>
 </body>
 </html>

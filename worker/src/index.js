@@ -1,5 +1,3 @@
-let latestImage = null;
-
 const MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.5-flash",
@@ -20,47 +18,28 @@ export default {
 
     const url = new URL(request.url);
 
-    if (url.pathname === "/upload-photo" && request.method === "POST") {
-      const { imageBase64, mimeType = "image/jpeg" } = await request.json();
-      latestImage = { imageBase64, mimeType, ts: Date.now() };
-      return Response.json({ ok: true, ts: latestImage.ts }, { headers: corsHeaders });
+    // Get all saved notes
+    if (url.pathname === "/notes-data" && request.method === "GET") {
+      const raw = env.NOTES_KV ? await env.NOTES_KV.get("notes") : null;
+      return new Response(raw || "[]", {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
-    if (url.pathname === "/latest-photo" && request.method === "GET") {
-      return Response.json(
-        { hasPhoto: !!latestImage, ts: latestImage?.ts || 0 },
-        { headers: corsHeaders }
-      );
-    }
-
-    if (url.pathname === "/clear-photo" && request.method === "POST") {
-      latestImage = null;
+    // Save/overwrite notes list
+    if (url.pathname === "/notes-data" && request.method === "POST") {
+      const body = await request.text();
+      if (env.NOTES_KV) {
+        await env.NOTES_KV.put("notes", body);
+      }
       return Response.json({ ok: true }, { headers: corsHeaders });
     }
 
+    // AI Ask endpoint
     if (request.method === "POST") {
       try {
-        const { prompt, imageBase64, mimeType = "image/jpeg" } = await request.json();
-        const activeImage = imageBase64 || latestImage?.imageBase64;
-        const activeMime = imageBase64 ? mimeType : latestImage?.mimeType || "image/jpeg";
-
-        const parts = [
-          {
-            text:
-              prompt ||
-              "Explain or solve what is shown in this image concisely so it is easy to read on a small smart glasses display.",
-          },
-        ];
-
-        if (activeImage) {
-          parts.push({
-            inline_data: {
-              mime_type: activeMime,
-              data: activeImage,
-            },
-          });
-        }
-
+        const { prompt } = await request.json();
+        const parts = [{ text: prompt || "Hello" }];
         let lastError = "No response from Gemini.";
 
         for (const model of MODELS) {
@@ -80,10 +59,7 @@ export default {
           }
 
           lastError = data.error?.message || `HTTP ${res.status}`;
-          // Only fall back on temporary overload / rate limit / unavailable model
-          if (![429, 500, 503, 404].includes(res.status)) {
-            break;
-          }
+          if (![429, 500, 503, 404].includes(res.status)) break;
         }
 
         return Response.json({ reply: lastError }, { headers: corsHeaders });

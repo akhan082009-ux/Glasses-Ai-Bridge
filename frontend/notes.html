@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glasses Notes Manager</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background: #000;
+      color: #00FF66;
+      font-family: -apple-system, sans-serif;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 { margin-bottom: 14px; font-size: 24px; }
+    input, textarea, button {
+      width: 100%;
+      background: #001408;
+      color: #fff;
+      border: 2px solid #00FF66;
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 16px;
+      margin-bottom: 10px;
+    }
+    textarea { height: 140px; resize: vertical; }
+    button {
+      background: #00FF66;
+      color: #000;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .card {
+      border: 1px solid #004d1f;
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 12px;
+      background: #050505;
+    }
+    .card h3 { color: #00FF66; margin: 0 0 6px; }
+    .card p { color: #E6FFE6; white-space: pre-wrap; margin: 0 0 10px; line-height: 1.4; }
+    .del-btn {
+      width: auto;
+      background: #220000;
+      color: #ff6666;
+      border-color: #ff6666;
+      padding: 6px 12px;
+      font-size: 14px;
+      margin: 0;
+    }
+    #status { color: #00FF66; font-weight: 700; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Glasses Notes Editor</h1>
+  <div id="status">Loading saved notes...</div>
+
+  <input id="titleInput" placeholder="Topic / Subject (e.g., Econ - Supply & Demand)" />
+  <textarea id="bodyInput" placeholder="Paste or type your notes here..."></textarea>
+  <button id="saveBtn">+ Save Note to Glasses</button>
+
+  <div id="notesList"></div>
+
+  <script>
+    const WORKER_URL = "https://glasses-ai-worker.glassesaiworkeralikhan.workers.dev";
+    let notes = [];
+
+    async function loadNotes() {
+      const res = await fetch(`${WORKER_URL}/notes-data`);
+      notes = await res.json();
+      document.getElementById("status").textContent = `${notes.length} note(s) synced to your glasses.`;
+      render();
+    }
+
+    async function syncNotes() {
+      document.getElementById("status").textContent = "Saving...";
+      await fetch(`${WORKER_URL}/notes-data`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(notes),
+      });
+      document.getElementById("status").textContent = "Saved ✓ — Live on your glasses now.";
+      render();
+    }
+
+    function render() {
+      const list = document.getElementById("notesList");
+      list.innerHTML = "";
+      notes.forEach((n, idx) => {
+        const div = document.createElement("div");
+        div.className = "card";
+        div.innerHTML = `<h3>${n.title}</h3><p>${n.body}</p>`;
+        const del = document.createElement("button");
+        del.className = "del-btn";
+        del.textContent = "Delete";
+        del.onclick = () => { notes.splice(idx, 1); syncNotes(); };
+        div.appendChild(del);
+        list.appendChild(div);
+      });
+    }
+
+    document.getElementById("saveBtn").onclick = () => {
+      const title = document.getElementById("titleInput").value.trim();
+      const body = document.getElementById("bodyInput").value.trim();
+      if (!title || !body) return;
+      notes.unshift({ title, body });
+      document.getElementById("titleInput").value = "";
+      document.getElementById("bodyInput").value = "";
+      syncNotes();
+    };
+
+    loadNotes();
+  </script>
+</body>
+</html>
