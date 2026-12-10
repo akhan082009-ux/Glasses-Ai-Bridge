@@ -8,11 +8,10 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 600px;
-      height: 600px;
+      min-height: 600px;
       background: #000000;
       color: #00FF66;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      overflow: hidden;
     }
     body {
       padding: 16px;
@@ -20,7 +19,7 @@
       flex-direction: column;
       gap: 10px;
     }
-    .tabs { display: flex; gap: 10px; flex-shrink: 0; }
+    .tabs { display: flex; gap: 10px; }
     .tab-btn {
       flex: 1;
       background: #001a0a;
@@ -36,8 +35,6 @@
 
     .view {
       display: none;
-      flex: 1;
-      min-height: 0;
       flex-direction: column;
       gap: 10px;
     }
@@ -53,10 +50,10 @@
       font-size: 22px;
       resize: none;
     }
-    textarea { height: 125px; line-height: 1.3; flex-shrink: 0; }
+    textarea { height: 125px; line-height: 1.3; }
     textarea:focus, input:focus { outline: none; border-color: #FFFFFF; }
 
-    .action-row { display: flex; gap: 8px; flex-shrink: 0; }
+    .action-row { display: flex; gap: 10px; }
     button.primary {
       flex: 2;
       background: #00FF66;
@@ -74,23 +71,20 @@
       color: #00FF66;
       border: 2px solid #00FF66;
       border-radius: 10px;
-      padding: 10px;
-      font-size: 20px;
+      padding: 12px;
+      font-size: 21px;
       font-weight: 700;
       cursor: pointer;
     }
 
-    #output, #noteReader {
-      flex: 1;
-      min-height: 0;
+    #output {
+      min-height: 310px;
       border: 1px solid #004d1f;
       border-radius: 10px;
       padding: 14px;
       font-size: 24px;
       line-height: 1.4;
       color: #E6FFE6;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
       white-space: pre-wrap;
     }
 
@@ -98,23 +92,16 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      flex: 1;
-      min-height: 0;
     }
 
     #notesList {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
       display: flex;
       flex-direction: column;
       gap: 10px;
-      padding-bottom: 16px;
+      padding-bottom: 24px;
     }
 
     .note-item {
-      flex-shrink: 0;
       width: 100%;
       background: #001a0a;
       border: 2px solid #00FF66;
@@ -126,22 +113,33 @@
       text-align: left;
       cursor: pointer;
     }
+    .note-item:focus, .note-item:hover, button:focus {
+      outline: none;
+      background: #00FF66;
+      color: #000000;
+      border-color: #FFFFFF;
+    }
 
     #noteDetail {
       display: none;
-      flex: 1;
-      min-height: 0;
       flex-direction: column;
       gap: 10px;
+      padding-bottom: 24px;
     }
     #noteTitleHeader {
       flex: 1;
-      font-size: 21px;
+      font-size: 22px;
       font-weight: 800;
       color: #00FF66;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    }
+    #noteReader {
+      border: 1px solid #004d1f;
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 24px;
+      line-height: 1.4;
+      color: #E6FFE6;
+      white-space: pre-wrap;
     }
   </style>
 </head>
@@ -171,20 +169,16 @@
   <div class="view" id="viewNotes">
     <div id="notesBrowse">
       <div class="action-row">
-        <input id="searchBox" placeholder="Filter..." autocorrect="off" spellcheck="false" />
-        <button class="secondary" id="scrollUpBtn" style="flex:0 0 64px;">▲</button>
-        <button class="secondary" id="scrollDownBtn" style="flex:0 0 64px;">▼</button>
-        <button class="secondary" id="refreshNotesBtn" style="flex:0 0 95px;">Sync</button>
+        <input id="searchBox" placeholder="Filter notes..." autocorrect="off" spellcheck="false" />
+        <button class="secondary" id="refreshNotesBtn" style="flex:0 0 110px;">Sync</button>
       </div>
       <div id="notesList">Loading notes...</div>
     </div>
 
     <div id="noteDetail">
       <div class="action-row" style="align-items:center;">
-        <button class="secondary" id="backBtn" style="flex:0 0 105px;">← Back</button>
+        <button class="secondary" id="backBtn" style="flex:0 0 110px;">← Back</button>
         <div id="noteTitleHeader"></div>
-        <button class="secondary" id="readUpBtn" style="flex:0 0 60px;">▲</button>
-        <button class="secondary" id="readDownBtn" style="flex:0 0 60px;">▼</button>
       </div>
       <div id="noteReader"></div>
     </div>
@@ -258,6 +252,7 @@
       }
       items.forEach((n) => {
         const btn = document.createElement("button");
+        btn.type = "button";
         btn.className = "note-item";
         btn.textContent = n.title;
         btn.onclick = () => {
@@ -265,7 +260,7 @@
           document.getElementById("noteDetail").style.display = "flex";
           document.getElementById("noteTitleHeader").textContent = n.title;
           noteReader.textContent = n.body;
-          noteReader.scrollTop = 0;
+          window.scrollTo(0, 0);
         };
         notesList.appendChild(btn);
       });
@@ -280,22 +275,10 @@
       );
     };
 
-    document.getElementById("scrollUpBtn").onclick = () => {
-      notesList.scrollBy({ top: -220, behavior: "smooth" });
-    };
-    document.getElementById("scrollDownBtn").onclick = () => {
-      notesList.scrollBy({ top: 220, behavior: "smooth" });
-    };
-    document.getElementById("readUpBtn").onclick = () => {
-      noteReader.scrollBy({ top: -260, behavior: "smooth" });
-    };
-    document.getElementById("readDownBtn").onclick = () => {
-      noteReader.scrollBy({ top: 260, behavior: "smooth" });
-    };
-
     document.getElementById("backBtn").onclick = () => {
       document.getElementById("noteDetail").style.display = "none";
       document.getElementById("notesBrowse").style.display = "flex";
+      window.scrollTo(0, 0);
     };
 
     document.getElementById("refreshNotesBtn").onclick = fetchNotes;
