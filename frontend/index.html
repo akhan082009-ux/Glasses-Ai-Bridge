@@ -187,6 +187,7 @@
   <script>
     const WORKER_URL = "https://glasses-ai-worker.glassesaiworkeralikhan.workers.dev";
     let allNotes = [];
+    let lastNoteBtn = null;
 
     const tabAi = document.getElementById("tabAi");
     const tabNotes = document.getElementById("tabNotes");
@@ -207,7 +208,9 @@
       tabAi.classList.remove("active");
       viewNotes.classList.add("active");
       viewAi.classList.remove("active");
-      fetchNotes();
+      if (!allNotes.length) {
+        fetchNotes();
+      }
     };
 
     document.getElementById("askBtn").onclick = async () => {
@@ -235,6 +238,7 @@
 
     async function fetchNotes() {
       notesList.textContent = "Syncing...";
+      lastNoteBtn = null;
       try {
         const res = await fetch(`${WORKER_URL}/notes-data`);
         allNotes = await res.json();
@@ -256,6 +260,7 @@
         btn.className = "note-item";
         btn.textContent = n.title;
         btn.onclick = () => {
+          lastNoteBtn = btn;
           document.getElementById("notesBrowse").style.display = "none";
           document.getElementById("noteDetail").style.display = "flex";
           document.getElementById("noteTitleHeader").textContent = n.title;
@@ -268,6 +273,7 @@
 
     document.getElementById("searchBox").oninput = (e) => {
       const q = e.target.value.toLowerCase();
+      lastNoteBtn = null;
       renderNotes(
         allNotes.filter(
           (n) => n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q)
@@ -278,7 +284,10 @@
     document.getElementById("backBtn").onclick = () => {
       document.getElementById("noteDetail").style.display = "none";
       document.getElementById("notesBrowse").style.display = "flex";
-      window.scrollTo(0, 0);
+      if (lastNoteBtn) {
+        lastNoteBtn.focus();
+        lastNoteBtn.scrollIntoView({ block: "center" });
+      }
     };
 
     document.getElementById("refreshNotesBtn").onclick = fetchNotes;
